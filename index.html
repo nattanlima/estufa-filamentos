@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estufa de Filamentos</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#e3e6ec;--ink:#1d2433;--mut:#6b7385;--blue:#2563eb;--red:#dc2626;--green:#15803d;--amber:#b45309}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:16px;line-height:1.4}
+.wrap{max-width:520px;margin:auto}
+h1{font-size:20px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
+.lbl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.muted{color:var(--mut);font-size:13px}
+button{border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input{padding:10px;border:1px solid #d5d9e2;border-radius:10px;font-size:15px;min-width:0;width:100%}
+a{color:var(--blue)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.badge{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#e5e7eb;color:#374151;white-space:nowrap}
+.badge.on{background:#dcfce7;color:var(--green)}.badge.off{background:#fee2e2;color:var(--red)}
+.aviso{display:none;background:#fef3c7;color:var(--amber);border:1px solid #fde68a;border-radius:10px;padding:10px;margin-top:10px;font-size:14px}
+</style>
+<div class="top"><h1>Estufa de Filamentos</h1><span id="badge" class="badge">carregando</span></div>
+<div id="aviso" class="aviso"></div>
+
+<style>
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.grid .card{margin-top:0}.big{font-size:32px;font-weight:700;line-height:1.1}
+</style>
+<div class="grid">
+<div class="card"><div class="lbl">Temperatura</div><div class="big" id="vt">--</div></div>
+<div class="card"><div class="lbl">Umidade</div><div class="big" id="vh">--</div></div>
+</div>
+
+<div class="card"><div class="lbl">Status</div>
+<div id="st" style="font-size:18px;font-weight:600;margin-top:2px">--</div>
+<div id="info" class="muted"></div>
+<div id="att" class="muted"></div>
+</div>
+
+<style>
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.row{display:flex;gap:8px;margin-top:8px}
+button.stop{background:var(--red);width:100%;margin-top:8px}
+.ret{margin-top:8px;font-size:14px;min-height:18px}
+.ret.ok{color:var(--green)}.ret.err{color:var(--red)}
+</style>
+<div class="card"><div class="lbl">Iniciar secagem</div>
+<div class="btns">
+<button onclick="cmd('iniciar',{p_perfil:'PLA'})">PLA 45°</button>
+<button onclick="cmd('iniciar',{p_perfil:'PETG'})">PETG 65°</button>
+<button onclick="cmd('iniciar',{p_perfil:'ABS'})">ABS 70°</button>
+</div>
+<div class="row"><input id="ct" type="number" inputmode="numeric" placeholder="°C (30 a 75)"><input id="cm" type="number" inputmode="numeric" placeholder="minutos"><button onclick="cmd('iniciar',{p_temp:+ct.value,p_minutos:+cm.value})">OK</button></div>
+<button class="stop" onclick="cmd('parar',{})">Parar</button>
+<div id="ret" class="ret"></div>
+</div>
+
+<style>canvas{width:100%;height:170px;display:block}</style>
+<div class="card"><div class="lbl">Últimas 2 horas (vermelho °C, azul %UR)</div><canvas id="cv" width="520" height="170"></canvas>
+<div id="semhist" class="muted" style="display:none">Sem leituras ainda.</div></div>
+
+<style>
+.cmds{font-size:13px;margin-top:6px}.cmds div{padding:4px 0;border-top:1px solid var(--line)}
+.s-executado{color:var(--green)}.s-erro,.s-vencido{color:var(--red)}.s-pendente,.s-entregue{color:var(--amber)}
+</style>
+<div class="card"><div class="lbl">Últimos comandos</div><div id="cmds" class="cmds"><div class="muted">nenhum</div></div></div>
+
+<style>
+details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:4px}
+details .card{margin-top:8px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.pinrow{display:flex;gap:8px;align-items:center;margin-top:8px}
+.pinrow input{flex:1}
+</style>
+<details>
+<summary>Avançado: PIN, atualização de firmware, painel local</summary>
+<div class="card"><div class="lbl">PIN</div>
+<div class="pinrow"><input id="pin" type="password" inputmode="numeric" placeholder="PIN de 6 dígitos"><label style="margin:0;white-space:nowrap"><input type="checkbox" id="lembrar" style="width:auto"> lembrar aqui</label></div>
+<p class="muted">O PIN é pedido pra iniciar, parar e atualizar. 5 erros bloqueiam por 10 minutos.</p>
+<label>Trocar PIN (novo, 6 dígitos)</label>
+<div class="row"><input id="pinnovo" type="password" inputmode="numeric" placeholder="novo PIN"><button onclick="trocarPin()">Trocar</button></div>
+</div>
+<div class="card"><div class="lbl">Atualizar firmware pela nuvem</div>
+<p class="muted">Cole a URL https do arquivo <b>.ino.bin</b> (ex.: hospedado no GitHub Pages). A estufa precisa estar parada. Ela baixa, grava e reinicia sozinha.</p>
+<div class="row"><input id="otaurl" type="url" placeholder="https://.../estufa.ino.bin"><button onclick="cmd('ota',{p_extra:otaurl.value.trim()})">Enviar</button></div>
+</div>
+<div class="card"><div class="lbl">Painel local</div>
+<p class="muted" id="local">Funciona só na mesma rede WiFi da estufa.</p></div>
+</details>
+
+<p class="muted" style="text-align:center;margin-top:14px">Estufa v<span id="ver">?</span> · atualiza a cada 5 s</p>
+</div>
+
+<script>
+const URL_BASE = 'https://ccenxfyqwtfpexltuwrn.supabase.co/rest/v1';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNjZW54Znlxd3RmcGV4bHR1d3JuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTMyNzE1MTMsImV4cCI6MjA2ODg0NzUxM30.6un31sODuCyd5Dz_pR_kn656k74jjh5CNAfF0YteT7I';
+const H = {'Content-Type':'application/json','apikey':KEY,'Authorization':'Bearer '+KEY};
+const $ = id => document.getElementById(id);
+let estado = null, ultimoFetch = 0, acompanhando = null;
+
+const ls = { get(k){ try{return localStorage.getItem(k)}catch(e){return null} }, set(k,v){ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,v) }catch(e){} } };
+(function(){ const p = ls.get('estufa_pin'); if (p) { $('pin').value = p; $('lembrar').checked = true; } })();
+$('lembrar').addEventListener('change', e => ls.set('estufa_pin', e.target.checked ? $('pin').value : null));
+$('pin').addEventListener('input', () => { if ($('lembrar').checked) ls.set('estufa_pin', $('pin').value); });
+
+async function api(path, opt) {
+  const r = await fetch(URL_BASE + path, Object.assign({headers: H}, opt || {}));
+  const txt = await r.text();
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+  if (!r.ok) throw new Error((data && data.message) || ('HTTP ' + r.status));
+  return data;
+}
+async function rpc(fn, body) { return api('/rpc/' + fn, {method: 'POST', body: JSON.stringify(body)}); }
+
+function aviso(msg) { const a = $('aviso'); a.style.display = msg ? 'block' : 'none'; a.textContent = msg || ''; }
+function fmt(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h + 'h' + String(m).padStart(2,'0'); }
+function ha(ms) { const s = Math.round(ms/1000); if (s < 60) return s + ' s'; if (s < 3600) return Math.round(s/60) + ' min'; return (s/3600).toFixed(1) + ' h'; }
+
+function render() {
+  if (!estado) return;
+  const d = estado, idade = Date.now() - new Date(d.atualizado_em).getTime();
+  const online = idade < 30000;
+  const b = $('badge'); b.className = 'badge ' + (online ? 'on' : 'off'); b.textContent = online ? 'online' : 'offline há ' + ha(idade);
+  $('vt').textContent = d.temp == null ? '--' : Number(d.temp).toFixed(1) + '°C';
+  $('vh').textContent = d.umid == null ? '--' : Math.round(d.umid) + '%';
+  $('st').textContent = d.status + (d.lampada ? ' · lâmpada ligada' : '');
+  if (d.rodando) {
+    const rest = d.restante_s - idade/1000;
+    $('info').textContent = 'Perfil ' + d.perfil + ' · alvo ' + Number(d.alvo).toFixed(0) + '°C · faltam ' + fmt(rest);
+  } else $('info').textContent = '';
+  $('att').textContent = 'Última leitura da estufa há ' + ha(idade) + (d.temp == null && online ? ' · sensor sem leitura' : '');
+  $('ver').textContent = d.versao || '?';
+  $('local').innerHTML = d.ip ? 'Funciona só na mesma rede WiFi da estufa: <a href="http://' + d.ip + '/">http://' + d.ip + '/</a>' : 'Funciona só na mesma rede WiFi da estufa.';
+  document.querySelectorAll('.btns button, .stop').forEach(x => x.disabled = !online);
+}
+
+async function carregarEstado() {
+  try {
+    const rows = await api('/estufa_estado?select=*&id=eq.1');
+    if (rows && rows[0]) { estado = rows[0]; ultimoFetch = Date.now(); aviso(''); }
+  } catch (e) { aviso('Não consegui ler o banco: ' + e.message); }
+  render();
+}
+
+function draw(T, U) {
+  const c = $('cv'), x = c.getContext('2d'), W = c.width, Hh = c.height;
+  x.clearRect(0, 0, W, Hh);
+  x.strokeStyle = '#e3e6ec'; x.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(0, i*Hh/4); x.lineTo(W, i*Hh/4); x.stroke(); }
+  x.fillStyle = '#9aa1b1'; x.font = '11px system-ui'; ['100','75','50','25'].forEach((v,i) => x.fillText(v, 4, i*Hh/4 + 12));
+  function L(d, col) { if (d.length < 2) return; x.strokeStyle = col; x.lineWidth = 2; x.beginPath();
+    d.forEach((v, i) => { const px = i*W/(d.length-1), py = Hh - (v/100)*Hh; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
+  L(T, '#dc2626'); L(U, '#2563eb');
+}
+async function carregarHistorico() {
+  try {
+    const desde = new Date(Date.now() - 2*3600*1000).toISOString();
+    const rows = await api('/estufa_historico?select=temp,umid,em&em=gte.' + encodeURIComponent(desde) + '&order=em.asc&limit=200');
+    $('semhist').style.display = rows.length < 2 ? 'block' : 'none';
+    draw(rows.map(r => r.temp == null ? 0 : +r.temp), rows.map(r => r.umid == null ? 0 : +r.umid));
+  } catch (e) { /* o estado ja mostra o erro */ }
+}
+
+function descreve(c) {
+  if (c.acao === 'iniciar') return c.perfil ? 'Iniciar ' + c.perfil : 'Iniciar ' + Number(c.temp).toFixed(0) + '°C por ' + c.minutos + ' min';
+  if (c.acao === 'parar') return 'Parar';
+  if (c.acao === 'ota') return 'Atualizar firmware';
+  return c.acao;
+}
+const nomeSit = {pendente:'aguardando a estufa', entregue:'recebido pela estufa', executado:'executado', erro:'erro', vencido:'vencido'};
+async function carregarComandos() {
+  try {
+    const rows = await api('/estufa_comandos?select=*&order=criado_em.desc&limit=5');
+    $('cmds').innerHTML = rows.length ? rows.map(c => {
+      const hora = new Date(c.criado_em).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+      return '<div>' + hora + ' · ' + descreve(c) + ' · <span class="s-' + c.situacao + '">' + nomeSit[c.situacao] + (c.resultado ? ' (' + c.resultado + ')' : '') + '</span></div>';
+    }).join('') : '<div class="muted">nenhum</div>';
+    if (acompanhando) {
+      const c = rows.find(r => r.id === acompanhando);
+      if (c && (c.situacao === 'executado' || c.situacao === 'erro' || c.situacao === 'vencido')) {
+        ret(c.situacao === 'executado' ? 'Estufa confirmou: ' + (c.resultado || 'ok') : 'A estufa não executou: ' + (c.resultado || c.situacao), c.situacao === 'executado');
+        acompanhando = null;
+        carregarEstado();
+      }
+    }
+  } catch (e) {}
+}
+
+function ret(msg, ok) { const r = $('ret'); r.textContent = msg; r.className = 'ret ' + (ok ? 'ok' : 'err'); }
+
+async function cmd(acao, extra) {
+  const pin = $('pin').value.trim();
+  if (!/^[0-9]{6}$/.test(pin)) { ret('Digite o PIN de 6 dígitos em "Avançado".', false); $('pin').focus(); document.querySelector('details').open = true; return; }
+  if (acao === 'iniciar' && extra.p_temp !== undefined && !(extra.p_temp >= 30 && extra.p_temp <= 75 && extra.p_minutos >= 10 && extra.p_minutos <= 1440)) {
+    ret('Temperatura de 30 a 75°C e tempo de 10 a 1440 minutos.', false); return;
+  }
+  if (acao === 'ota' && !/^https:\/\/\S+\.bin$/.test(extra.p_extra)) { ret('Informe a URL https terminando em .bin', false); return; }
+  if (acao === 'ota' && estado && estado.rodando) { ret('Pare a secagem antes de atualizar o firmware.', false); return; }
+  ret('Enviando...', true);
+  try {
+    const id = await rpc('estufa_enviar_comando', Object.assign({p_pin: pin, p_acao: acao}, extra));
+    if (id === -1) { ret('PIN incorreto.', false); return; }
+    if (id === -2) { ret('PIN bloqueado por 10 minutos após 5 erros.', false); return; }
+    acompanhando = id;
+    ret('Comando enviado. Aguardando a estufa (até 5 s)...', true);
+    carregarComandos();
+  } catch (e) { ret('Falhou: ' + e.message, false); }
+}
+
+async function trocarPin() {
+  const atual = $('pin').value.trim(), novo = $('pinnovo').value.trim();
+  if (!/^[0-9]{6}$/.test(novo)) { ret('O PIN novo precisa ter 6 dígitos.', false); return; }
+  try {
+    const r = await rpc('estufa_trocar_pin', {p_pin_atual: atual, p_pin_novo: novo});
+    if (r === -1) { ret('PIN atual incorreto.', false); return; }
+    if (r === -2) { ret('PIN bloqueado por 10 minutos.', false); return; }
+    $('pin').value = novo; $('pinnovo').value = ''; if ($('lembrar').checked) ls.set('estufa_pin', novo);
+    ret('PIN trocado.', true);
+  } catch (e) { ret('Falhou: ' + e.message, false); }
+}
+
+carregarEstado(); carregarHistorico(); carregarComandos();
+setInterval(carregarEstado, 5000);
+setInterval(carregarComandos, 5000);
+setInterval(carregarHistorico, 60000);
+setInterval(render, 1000);
+</script>
+</body>
+</html>
