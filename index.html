@@ -165,9 +165,10 @@ function draw(T, U) {
 async function carregarHistorico() {
   try {
     const desde = new Date(Date.now() - 2*3600*1000).toISOString();
-    const rows = await api('/estufa_historico?select=temp,umid,em&em=gte.' + encodeURIComponent(desde) + '&order=em.asc&limit=200');
+    const todas = await api('/estufa_historico?select=temp,umid,em&em=gte.' + encodeURIComponent(desde) + '&order=em.asc&limit=200');
+    const rows = todas.filter(r => r.temp != null && r.umid != null);
     $('semhist').style.display = rows.length < 2 ? 'block' : 'none';
-    draw(rows.map(r => r.temp == null ? 0 : +r.temp), rows.map(r => r.umid == null ? 0 : +r.umid));
+    draw(rows.map(r => +r.temp), rows.map(r => +r.umid));
   } catch (e) { /* o estado ja mostra o erro */ }
 }
 
