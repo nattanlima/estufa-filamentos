@@ -1,5 +1,5 @@
 /*
-  ESTUFA DE FILAMENTOS (PLA / PETG / ABS)  -  versao 1.3
+  ESTUFA DE FILAMENTOS (PLA / PETG / ABS)  -  versao 1.4
   ESP32 DOIT + DHT22 + modulo rele + lampada halogena + termostato KSD301
 
   NOVO NA 1.2: sincronizacao com a nuvem (Supabase). A placa publica o estado
@@ -44,7 +44,7 @@
 #include <esp_wifi.h>
 
 // ================= CONFIGURACAO FIXA =================
-const char* VERSAO       = "1.3";
+const char* VERSAO       = "1.4";
 const char* HOSTNAME     = "estufa";
 const char* AP_NOME      = "Estufa-Setup";
 const char* SENHA_PADRAO = "estufa2026";
@@ -115,6 +115,8 @@ volatile bool confNuvemPendente = false;     // loop escreve, nuvem consome
 volatile bool nuvemSincronizarAgora = false;
 volatile bool nuvemOk = false;
 volatile unsigned long nuvemUltimaOk = 0;
+volatile unsigned long nuvemViva = 0;        // a tarefa da nuvem marca a cada volta
+const unsigned long NUVEM_TRAVADA_MS = 90000;
 String nuvemErro = "";
 
 // ---------- utilidades ----------
@@ -409,7 +411,8 @@ int nuvemPost(const String& funcao, const String& body, String& resposta) {
   http.addHeader("apikey", cfgNuvemChave);
   http.addHeader("Authorization", "Bearer " + cfgNuvemChave);
   int code = http.POST(body);
-  resposta = code > 0 ? http.getString() : "";
+  // 204 vem sem corpo e sem tamanho: ler travaria ate o servidor fechar a conexao
+  resposta = (code > 0 && code != 204) ? http.getString() : String("");
   http.end();
   return code;
 }
@@ -503,6 +506,7 @@ void sincronizarNuvem() {
     bool ok = otaDesdeUrl(String(c.extra), erro);
     nuvemConfirmar(c.id, ok, ok ? "firmware gravado, reiniciando" : erro);
     if (ok) { delay(500); ESP.restart(); }
+    nuvemViva = millis();
     atualizando = false;
     status = "Parada";
     return;
@@ -541,6 +545,7 @@ void tarefaNuvem(void*) {
   clienteNuvem.setInsecure();
   unsigned long ultima = 0;
   for (;;) {
+    nuvemViva = millis();
     if (nuvemSincronizarAgora || millis() - ultima >= NUVEM_INTERVALO_MS) {
       if (nuvemSincronizarAgora && cmdNuvemPendente) { vTaskDelay(pdMS_TO_TICKS(200)); continue; }  // espera o loop executar
       nuvemSincronizarAgora = false;
@@ -858,7 +863,19 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) notificar("online");
 }
 
+// se a tarefa da nuvem travar, o botao Parar deixa de chegar: desliga tudo e reinicia
+void vigiarNuvem() {
+  if (atualizando || nuvemViva == 0) return;
+  if ((long)(millis() - nuvemViva) < (long)NUVEM_TRAVADA_MS) return;
+  Serial.println("Nuvem travada: desligando e reiniciando");
+  rodando = false;
+  desligarJa();
+  delay(200);
+  ESP.restart();
+}
+
 void loop() {
+  vigiarNuvem();
   ArduinoOTA.handle();
   server.handleClient();
   if (apAtivo) dns.processNextRequest();
