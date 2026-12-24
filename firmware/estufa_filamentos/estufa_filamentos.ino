@@ -1,5 +1,5 @@
 /*
-  ESTUFA DE FILAMENTOS (PLA / PETG / ABS)  -  versao 1.4
+  ESTUFA DE FILAMENTOS (PLA / PETG / ABS)  -  versao 1.5
   ESP32 DOIT + DHT22 + modulo rele + lampada halogena + termostato KSD301
 
   NOVO NA 1.2: sincronizacao com a nuvem (Supabase). A placa publica o estado
@@ -44,7 +44,7 @@
 #include <esp_wifi.h>
 
 // ================= CONFIGURACAO FIXA =================
-const char* VERSAO       = "1.4";
+const char* VERSAO       = "1.5";
 const char* HOSTNAME     = "estufa";
 const char* AP_NOME      = "Estufa-Setup";
 const char* SENHA_PADRAO = "estufa2026";
@@ -61,6 +61,7 @@ const unsigned long NUVEM_INTERVALO_MS = 5000;
 
 #define PIN_DHT   4
 #define PIN_RELE  26
+#define PIN_SENSOR_VCC 15   // alimenta o DHT22 por este pino (3,3 V), liberando o pino 3V3 para o rele
 #define DHTTYPE   DHT22
 
 const float TEMP_MAX_SEGURANCA        = 78.0;
@@ -181,15 +182,11 @@ void salvarConfig() {
 }
 
 void escreverRele(bool on) {
-  if (cfgReleLow) {
-    // Modulo de 5V nao entende 3,3V como "desligado". Para desligar, o pino fica
-    // solto (INPUT) e o proprio modulo puxa o IN para o nivel de repouso dele.
-    if (on) { pinMode(PIN_RELE, OUTPUT); digitalWrite(PIN_RELE, LOW); }
-    else    { pinMode(PIN_RELE, INPUT); }
-  } else {
-    pinMode(PIN_RELE, OUTPUT);
-    digitalWrite(PIN_RELE, on ? HIGH : LOW);
-  }
+  // Modulo de rele alimentado em 3,3 V (pino 3V3): nivel HIGH = VCC do modulo = desligado de verdade.
+  // (Com o modulo em 5 V, nem HIGH nem pino solto desligam: a ESP32 so chega a 3,3 V.)
+  pinMode(PIN_RELE, OUTPUT);
+  bool nivel = cfgReleLow ? !on : on;
+  digitalWrite(PIN_RELE, nivel ? HIGH : LOW);
 }
 
 void desligarJa() {
@@ -809,6 +806,8 @@ void handleNaoEncontrado() {
 
 // ---------- setup / loop ----------
 void setup() {
+  pinMode(PIN_SENSOR_VCC, OUTPUT);
+  digitalWrite(PIN_SENSOR_VCC, HIGH);
   carregarConfig();
   escreverRele(false);
   // o pino do rele e configurado dentro da funcao que liga/desliga
